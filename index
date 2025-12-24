@@ -1,0 +1,639 @@
+import React, { useState, useEffect } from 'react';
+import { LineChart, Line, PieChart, Pie, BarChart, Bar, Cell, XAxis, YAxis, ResponsiveContainer, Tooltip, Legend } from 'recharts';
+import { TrendingUp, TrendingDown, Plus, ChevronRight, ArrowLeft, Edit2, Trash2, BarChart3, Target, FileText, Download, Settings, X, Check, Calendar, DollarSign, Percent, TrendingUp as Growth } from 'lucide-react';
+
+const DEFAULT_CATEGORIES = {
+  stocks: { label: 'Stocks', color: '#10b981', subcategories: ['Large Cap', 'Mid Cap', 'Small Cap', 'International'] },
+  mf: { label: 'Mutual Funds', color: '#3b82f6', subcategories: ['Large Cap', 'Mid Cap', 'Small Cap', 'Multi Cap', 'Debt', 'Hybrid', 'Index'] },
+  gold: { label: 'Gold', color: '#f59e0b', subcategories: ['Physical', 'Digital Gold', 'Gold ETF', 'SGB'] },
+  epf: { label: 'EPF', color: '#8b5cf6', subcategories: ['Employee', 'Employer'] },
+  ppf: { label: 'PPF', color: '#ec4899', subcategories: ['Regular'] },
+  nps: { label: 'NPS', color: '#14b8a6', subcategories: ['Tier 1', 'Tier 2'] },
+  rsu: { label: 'RSUs', color: '#f97316', subcategories: ['Vested', 'Unvested'] },
+};
+
+const PortfolioTracker = () => {
+  const [view, setView] = useState('overview');
+  const [selectedAsset, setSelectedAsset] = useState(null);
+  const [editingHolding, setEditingHolding] = useState(null);
+  const [showModal, setShowModal] = useState(null);
+  
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [holdings, setHoldings] = useState([
+    { id: 1, category: 'mf', subcategory: 'Large Cap', name: 'HDFC Top 100', invested: 50000, current: 58000, date: '2024-01-15', notes: 'SIP of 5000/month' },
+    { id: 2, category: 'mf', subcategory: 'Mid Cap', name: 'Parag Parikh', invested: 30000, current: 35000, date: '2024-02-20', notes: '' },
+    { id: 3, category: 'mf', subcategory: 'Index', name: 'Nifty 50', invested: 40000, current: 45000, date: '2024-03-10', notes: '' },
+    { id: 4, category: 'stocks', subcategory: 'Large Cap', name: 'Reliance', invested: 30000, current: 33000, date: '2024-01-05', notes: '' },
+    { id: 5, category: 'stocks', subcategory: 'Mid Cap', name: 'Dixon Tech', invested: 25000, current: 28000, date: '2024-02-15', notes: '' },
+    { id: 6, category: 'gold', subcategory: 'SGB', name: 'SGB 2024', invested: 40000, current: 45000, date: '2024-01-20', notes: '8 grams' },
+    { id: 7, category: 'epf', subcategory: 'Employee', name: 'EPF', invested: 150000, current: 165000, date: '2023-01-01', notes: '' },
+    { id: 8, category: 'ppf', subcategory: 'Regular', name: 'PPF', invested: 100000, current: 115000, date: '2023-01-01', notes: '' },
+    { id: 9, category: 'nps', subcategory: 'Tier 1', name: 'NPS Auto', invested: 80000, current: 92000, date: '2023-06-01', notes: '' },
+    { id: 10, category: 'rsu', subcategory: 'Vested', name: 'Company', invested: 0, current: 45000, date: '2024-04-01', notes: '150 units' },
+  ]);
+  
+  const [goals, setGoals] = useState([
+    { id: 1, name: 'House Down Payment', target: 5000000, current: 0, deadline: '2026-12-31', linkedHoldings: [] },
+    { id: 2, name: 'Retirement Fund', target: 20000000, current: 0, deadline: '2045-12-31', linkedHoldings: [] }
+  ]);
+
+  const [portfolioHistory, setPortfolioHistory] = useState(generateHistory());
+
+  const [newItem, setNewItem] = useState({
+    category: 'mf', subcategory: '', name: '', invested: '', current: '', date: new Date().toISOString().split('T')[0], notes: ''
+  });
+
+  function generateHistory() {
+    const data = [];
+    const startDate = new Date('2023-01-01');
+    const today = new Date();
+    let currentValue = 200000;
+    
+    for (let d = new Date(startDate); d <= today; d.setDate(d.getDate() + 7)) {
+      currentValue += (Math.random() - 0.45) * 10000 + 3000;
+      data.push({
+        date: d.toISOString().split('T')[0],
+        value: Math.max(currentValue, 0),
+        invested: Math.min(currentValue * 0.85, currentValue)
+      });
+    }
+    return data;
+  }
+
+  const totalInvested = holdings.reduce((sum, h) => sum + h.invested, 0);
+  const totalCurrent = holdings.reduce((sum, h) => sum + h.current, 0);
+  const totalGain = totalCurrent - totalInvested;
+  const totalGainPct = totalInvested > 0 ? ((totalGain / totalInvested) * 100).toFixed(2) : 0;
+
+  const categoryData = Object.keys(categories).map(cat => {
+    const catHoldings = holdings.filter(h => h.category === cat);
+    const invested = catHoldings.reduce((sum, h) => sum + h.invested, 0);
+    const current = catHoldings.reduce((sum, h) => sum + h.current, 0);
+    const allocation = totalCurrent > 0 ? ((current / totalCurrent) * 100) : 0;
+    
+    return {
+      category: cat,
+      ...categories[cat],
+      invested,
+      current,
+      gain: current - invested,
+      allocation,
+      count: catHoldings.length
+    };
+  }).filter(c => c.current > 0);
+
+  const getSubcategoryData = (category) => {
+    const catHoldings = holdings.filter(h => h.category === category);
+    const categoryTotal = catHoldings.reduce((sum, h) => sum + h.current, 0);
+    
+    const subcatMap = {};
+    catHoldings.forEach(h => {
+      if (!subcatMap[h.subcategory]) {
+        subcatMap[h.subcategory] = { holdings: [], invested: 0, current: 0 };
+      }
+      subcatMap[h.subcategory].holdings.push(h);
+      subcatMap[h.subcategory].invested += h.invested;
+      subcatMap[h.subcategory].current += h.current;
+    });
+
+    return Object.entries(subcatMap).map(([subcat, data]) => ({
+      subcategory: subcat,
+      ...data,
+      gain: data.current - data.invested,
+      allocation: categoryTotal > 0 ? ((data.current / categoryTotal) * 100) : 0
+    }));
+  };
+
+  const addOrUpdateHolding = () => {
+    if (!newItem.name || !newItem.invested || !newItem.current || !newItem.subcategory) return;
+    
+    const holding = {
+      id: editingHolding?.id || Date.now(),
+      category: newItem.category,
+      subcategory: newItem.subcategory,
+      name: newItem.name,
+      invested: parseFloat(newItem.invested),
+      current: parseFloat(newItem.current),
+      date: newItem.date,
+      notes: newItem.notes
+    };
+    
+    if (editingHolding) {
+      setHoldings(holdings.map(h => h.id === editingHolding.id ? holding : h));
+    } else {
+      setHoldings([...holdings, holding]);
+    }
+    
+    resetForm();
+  };
+
+  const resetForm = () => {
+    setNewItem({ category: 'mf', subcategory: '', name: '', invested: '', current: '', date: new Date().toISOString().split('T')[0], notes: '' });
+    setEditingHolding(null);
+    setView('overview');
+  };
+
+  const startEdit = (holding) => {
+    setEditingHolding(holding);
+    setNewItem({
+      category: holding.category,
+      subcategory: holding.subcategory,
+      name: holding.name,
+      invested: holding.invested.toString(),
+      current: holding.current.toString(),
+      date: holding.date,
+      notes: holding.notes || ''
+    });
+    setView('add');
+  };
+
+  const deleteHolding = (id) => {
+    setHoldings(holdings.filter(h => h.id !== id));
+  };
+
+  const exportData = () => {
+    const data = {
+      portfolio: { totalInvested, totalCurrent, totalGain, totalGainPct },
+      holdings,
+      goals,
+      exportDate: new Date().toISOString()
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `portfolio-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+  };
+
+  const CustomTooltip = ({ active, payload }) => {
+    if (active && payload?.[0]) {
+      return (
+        <div className="bg-gray-900 border border-gray-700 px-3 py-2 rounded-lg shadow-xl">
+          <p className="text-white font-semibold">₹{(payload[0].value / 1000).toFixed(1)}K</p>
+          <p className="text-gray-400 text-xs">{payload[0].payload.date}</p>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  // OVERVIEW
+  if (view === 'overview') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 text-white pb-24">
+        {/* Premium Header */}
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-purple-600/20 to-pink-600/20" />
+          <div className="absolute inset-0 backdrop-blur-3xl" />
+          
+          <div className="relative px-4 pt-8 pb-8">
+            <div className="flex justify-between items-start mb-6">
+              <div>
+                <p className="text-blue-300 text-xs uppercase tracking-wider font-semibold">Total Portfolio</p>
+                <h1 className="text-5xl font-bold mt-2 bg-gradient-to-r from-white to-blue-200 bg-clip-text text-transparent">
+                  ₹{(totalCurrent / 100000).toFixed(2)}L
+                </h1>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => setShowModal('settings')} className="bg-white/10 hover:bg-white/20 p-2.5 rounded-xl backdrop-blur-sm transition-all">
+                  <Settings size={20} />
+                </button>
+                <button onClick={() => setView('add')} className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 p-2.5 rounded-xl shadow-lg transition-all">
+                  <Plus size={20} />
+                </button>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3 mb-6">
+              {totalGain >= 0 ? <TrendingUp className="text-green-400" size={22} /> : <TrendingDown className="text-red-400" size={22} />}
+              <span className={`text-2xl font-bold ${totalGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                {totalGain >= 0 ? '+' : ''}₹{Math.abs(totalGain).toLocaleString('en-IN')}
+              </span>
+              <span className={`text-lg ${totalGain >= 0 ? 'text-green-400/80' : 'text-red-400/80'}`}>
+                ({totalGainPct}%)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+                <p className="text-gray-400 text-xs mb-1">Invested</p>
+                <p className="text-lg font-bold">₹{(totalInvested / 100000).toFixed(1)}L</p>
+              </div>
+              <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+                <p className="text-gray-400 text-xs mb-1">Holdings</p>
+                <p className="text-lg font-bold">{holdings.length}</p>
+              </div>
+              <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 border border-white/10">
+                <p className="text-gray-400 text-xs mb-1">XIRR</p>
+                <p className="text-lg font-bold text-green-400">12.5%</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Portfolio History Chart */}
+        <div className="px-4 mt-4">
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-2xl p-4 border border-gray-800/50 shadow-2xl">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-semibold flex items-center gap-2">
+                <Growth size={18} className="text-blue-400" />
+                Portfolio Growth
+              </h3>
+              <div className="flex gap-2">
+                {['1M', '6M', '1Y', 'ALL'].map(p => (
+                  <button key={p} className="px-3 py-1 text-xs rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors">
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <ResponsiveContainer width="100%" height={200}>
+              <LineChart data={portfolioHistory}>
+                <XAxis dataKey="date" stroke="#6b7280" style={{ fontSize: '10px' }} tickFormatter={(v) => new Date(v).toLocaleDateString('en-IN', { month: 'short' })} />
+                <YAxis stroke="#6b7280" style={{ fontSize: '10px' }} tickFormatter={(v) => `${(v / 100000).toFixed(0)}L`} />
+                <Tooltip content={<CustomTooltip />} />
+                <Line type="monotone" dataKey="value" stroke="#3b82f6" strokeWidth={2.5} dot={false} />
+                <Line type="monotone" dataKey="invested" stroke="#6b7280" strokeWidth={1.5} strokeDasharray="5 5" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Asset Allocation */}
+        <div className="px-4 mt-4">
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-2xl p-4 border border-gray-800/50 shadow-2xl">
+            <h3 className="font-semibold mb-4 flex items-center gap-2">
+              <BarChart3 size={18} className="text-purple-400" />
+              Asset Allocation
+            </h3>
+            <div className="flex items-center gap-4">
+              <ResponsiveContainer width={140} height={140}>
+                <PieChart>
+                  <Pie data={categoryData} cx="50%" cy="50%" innerRadius={40} outerRadius={60} paddingAngle={3} dataKey="allocation">
+                    {categoryData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="flex-1 grid grid-cols-2 gap-2">
+                {categoryData.slice(0, 6).map(cat => (
+                  <div key={cat.category} className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
+                    <div className="flex-1">
+                      <p className="text-xs text-gray-400">{cat.label}</p>
+                      <p className="text-sm font-bold">{cat.allocation.toFixed(1)}%</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Asset Cards */}
+        <div className="px-4 mt-4">
+          <div className="flex justify-between items-center mb-3">
+            <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">Assets</h2>
+            <button onClick={() => setShowModal('goals')} className="flex items-center gap-1.5 text-sm text-blue-400 hover:text-blue-300">
+              <Target size={14} />
+              Goals
+            </button>
+          </div>
+          <div className="space-y-2">
+            {categoryData.map(asset => {
+              const gainPct = asset.invested > 0 ? ((asset.gain / asset.invested) * 100).toFixed(1) : 0;
+              return (
+                <button key={asset.category} onClick={() => { setSelectedAsset(asset.category); setView('detail'); }}
+                  className="w-full bg-gradient-to-br from-gray-900/80 to-gray-900/40 backdrop-blur-sm rounded-xl p-4 border border-gray-800/50 hover:border-gray-700 transition-all shadow-lg hover:shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-1.5 h-16 rounded-full" style={{ backgroundColor: asset.color }} />
+                      <div className="text-left">
+                        <p className="font-semibold text-base">{asset.label}</p>
+                        <p className="text-xs text-gray-400 mt-1">{asset.count} holdings • {asset.allocation.toFixed(1)}%</p>
+                        <p className="text-sm text-gray-300 mt-1.5 font-medium">₹{(asset.current / 1000).toFixed(1)}K</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <p className={`font-bold text-base ${asset.gain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {asset.gain >= 0 ? '+' : ''}₹{(Math.abs(asset.gain) / 1000).toFixed(1)}K
+                        </p>
+                        <p className={`text-xs ${asset.gain >= 0 ? 'text-green-400/70' : 'text-red-400/70'}`}>{gainPct}%</p>
+                      </div>
+                      <ChevronRight size={20} className="text-gray-600" />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ADD/EDIT FORM
+  if (view === 'add') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 text-white pb-24">
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-purple-600/20 to-pink-600/20" />
+          <div className="absolute inset-0 backdrop-blur-3xl" />
+          
+          <div className="relative px-4 pt-6 pb-6">
+            <button onClick={resetForm} className="mb-4 flex items-center gap-2 text-white/80 hover:text-white">
+              <ArrowLeft size={20} />
+              <span className="font-medium">Cancel</span>
+            </button>
+            <h1 className="text-3xl font-bold">{editingHolding ? 'Edit' : 'Add'} Investment</h1>
+          </div>
+        </div>
+
+        <div className="px-4 mt-6 space-y-4">
+          <div>
+            <label className="block text-sm font-semibold mb-2 text-gray-300">Asset Category</label>
+            <select value={newItem.category} onChange={(e) => setNewItem({ ...newItem, category: e.target.value, subcategory: '' })}
+              className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
+              {Object.entries(categories).map(([key, cat]) => (
+                <option key={key} value={key}>{cat.label}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold mb-2 text-gray-300">Type/Category</label>
+            <select value={newItem.subcategory} onChange={(e) => setNewItem({ ...newItem, subcategory: e.target.value })}
+              className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
+              <option value="">Select type</option>
+              {categories[newItem.category].subcategories.map(sub => (
+                <option key={sub} value={sub}>{sub}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold mb-2 text-gray-300">Investment Name</label>
+            <input type="text" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
+              placeholder="e.g., HDFC Top 100 Fund"
+              className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white placeholder-gray-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-semibold mb-2 text-gray-300">Amount Invested (₹)</label>
+              <input type="number" value={newItem.invested} onChange={(e) => setNewItem({ ...newItem, invested: e.target.value })}
+                placeholder="50000"
+                className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white placeholder-gray-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-2 text-gray-300">Current Value (₹)</label>
+              <input type="number" value={newItem.current} onChange={(e) => setNewItem({ ...newItem, current: e.target.value })}
+                placeholder="58000"
+                className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white placeholder-gray-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all" />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold mb-2 text-gray-300">Investment Date</label>
+            <input type="date" value={newItem.date} onChange={(e) => setNewItem({ ...newItem, date: e.target.value })}
+              className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all" />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold mb-2 text-gray-300 flex items-center gap-2">
+              <FileText size={16} />
+              Notes (Optional)
+            </label>
+            <textarea value={newItem.notes} onChange={(e) => setNewItem({ ...newItem, notes: e.target.value })}
+              placeholder="Add any notes about this investment..."
+              rows={3}
+              className="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3.5 text-white placeholder-gray-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none" />
+          </div>
+
+          <button onClick={addOrUpdateHolding}
+            disabled={!newItem.name || !newItem.invested || !newItem.current || !newItem.subcategory}
+            className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 py-4 rounded-xl font-bold text-lg mt-6 transition-all shadow-lg disabled:shadow-none">
+            {editingHolding ? 'Update' : 'Add'} Investment
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};
+
+export default PortfolioTracker;
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div className="px-4 mt-4 grid grid-cols-2 gap-3">
+          <button onClick={exportData} className="bg-gray-900/50 backdrop-blur-sm rounded-xl p-4 border border-gray-800/50 flex items-center justify-center gap-2 hover:bg-gray-800/50 transition-all">
+            <Download size={18} />
+            <span className="font-medium">Export</span>
+          </button>
+          <button onClick={() => setShowModal('goals')} className="bg-gray-900/50 backdrop-blur-sm rounded-xl p-4 border border-gray-800/50 flex items-center justify-center gap-2 hover:bg-gray-800/50 transition-all">
+            <Target size={18} />
+            <span className="font-medium">Goals</span>
+          </button>
+        </div>
+
+        {/* Goals Modal */}
+        {showModal === 'goals' && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end z-50" onClick={() => setShowModal(null)}>
+            <div className="bg-gray-900 w-full rounded-t-3xl p-6 max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-2xl font-bold">Financial Goals</h3>
+                <button onClick={() => setShowModal(null)} className="text-gray-400 hover:text-white"><X size={24} /></button>
+              </div>
+              {goals.map(goal => {
+                const linkedValue = holdings.filter(h => goal.linkedHoldings.includes(h.id)).reduce((sum, h) => sum + h.current, 0);
+                const progress = (linkedValue / goal.target) * 100;
+                return (
+                  <div key={goal.id} className="bg-gray-800/50 rounded-xl p-4 mb-3 border border-gray-700">
+                    <div className="flex justify-between items-start mb-3">
+                      <div>
+                        <p className="font-semibold text-lg">{goal.name}</p>
+                        <p className="text-xs text-gray-400 mt-1">Target: {new Date(goal.deadline).toLocaleDateString('en-IN')}</p>
+                      </div>
+                      <p className="text-sm font-bold text-blue-400">{progress.toFixed(1)}%</p>
+                    </div>
+                    <div className="w-full bg-gray-700 rounded-full h-2 mb-2">
+                      <div className="bg-gradient-to-r from-blue-500 to-purple-500 h-2 rounded-full transition-all" style={{ width: `${Math.min(progress, 100)}%` }} />
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-gray-400">₹{(linkedValue / 100000).toFixed(2)}L</span>
+                      <span className="text-gray-400">₹{(goal.target / 100000).toFixed(2)}L</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Settings Modal */}
+        {showModal === 'settings' && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end z-50" onClick={() => setShowModal(null)}>
+            <div className="bg-gray-900 w-full rounded-t-3xl p-6" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-2xl font-bold">Settings</h3>
+                <button onClick={() => setShowModal(null)} className="text-gray-400 hover:text-white"><X size={24} /></button>
+              </div>
+              <p className="text-gray-400 text-sm mb-4">Manage categories and subcategories</p>
+              <button className="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-xl font-semibold">
+                Coming Soon
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // DETAIL VIEW with Analytics
+  if (view === 'detail' && selectedAsset) {
+    const asset = categories[selectedAsset];
+    const subcategoryData = getSubcategoryData(selectedAsset);
+    const assetData = categoryData.find(c => c.category === selectedAsset);
+    const assetHoldings = holdings.filter(h => h.category === selectedAsset);
+
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 text-white pb-24">
+        {/* Header */}
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-purple-600/20 to-pink-600/20" />
+          <div className="absolute inset-0 backdrop-blur-3xl" />
+          
+          <div className="relative px-4 pt-6 pb-6">
+            <button onClick={() => setView('overview')} className="mb-4 flex items-center gap-2 text-white/80 hover:text-white transition-colors">
+              <ArrowLeft size={20} />
+              <span className="font-medium">Back</span>
+            </button>
+            <div className="flex justify-between items-start mb-4">
+              <div>
+                <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-blue-200 bg-clip-text text-transparent">{asset.label}</h1>
+                <p className="text-blue-300 mt-1 text-lg">₹{(assetData.current / 100000).toFixed(2)}L</p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm text-gray-400">{assetData.allocation.toFixed(1)}% of portfolio</p>
+                <p className={`text-xl font-bold mt-1 ${assetData.gain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                  {assetData.gain >= 0 ? '+' : ''}₹{(assetData.gain / 1000).toFixed(1)}K
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Analytics Grid */}
+        <div className="px-4 mt-4 grid grid-cols-3 gap-3">
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-xl p-3 border border-gray-800/50">
+            <div className="flex items-center gap-2 mb-1">
+              <DollarSign size={14} className="text-blue-400" />
+              <p className="text-xs text-gray-400">Invested</p>
+            </div>
+            <p className="text-lg font-bold">₹{(assetData.invested / 1000).toFixed(0)}K</p>
+          </div>
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-xl p-3 border border-gray-800/50">
+            <div className="flex items-center gap-2 mb-1">
+              <Percent size={14} className="text-green-400" />
+              <p className="text-xs text-gray-400">Returns</p>
+            </div>
+            <p className="text-lg font-bold text-green-400">{assetData.invested > 0 ? ((assetData.gain / assetData.invested) * 100).toFixed(1) : 0}%</p>
+          </div>
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-xl p-3 border border-gray-800/50">
+            <div className="flex items-center gap-2 mb-1">
+              <BarChart3 size={14} className="text-purple-400" />
+              <p className="text-xs text-gray-400">Holdings</p>
+            </div>
+            <p className="text-lg font-bold">{assetData.count}</p>
+          </div>
+        </div>
+
+        {/* Subcategory Breakdown Chart */}
+        <div className="px-4 mt-4">
+          <div className="bg-gray-900/50 backdrop-blur-xl rounded-2xl p-4 border border-gray-800/50">
+            <h3 className="font-semibold mb-4 flex items-center gap-2">
+              <BarChart3 size={18} className="text-purple-400" />
+              Breakdown by Type
+            </h3>
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={subcategoryData}>
+                <XAxis dataKey="subcategory" stroke="#6b7280" style={{ fontSize: '11px' }} angle={-20} textAnchor="end" height={60} />
+                <YAxis stroke="#6b7280" style={{ fontSize: '10px' }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}K`} />
+                <Tooltip content={<CustomTooltip />} />
+                <Bar dataKey="current" fill={asset.color} radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Detailed Holdings */}
+        <div className="px-4 mt-4">
+          <h2 className="text-sm font-semibold mb-3 text-gray-400 uppercase tracking-wider">Holdings</h2>
+          <div className="space-y-3">
+            {subcategoryData.map(subcat => {
+              const gainPct = subcat.invested > 0 ? ((subcat.gain / subcat.invested) * 100).toFixed(1) : 0;
+
+              return (
+                <div key={subcat.subcategory} className="bg-gradient-to-br from-gray-900/80 to-gray-900/40 backdrop-blur-sm rounded-xl p-4 border border-gray-800/50">
+                  <div className="flex justify-between items-start mb-3">
+                    <div>
+                      <p className="font-semibold text-lg">{subcat.subcategory}</p>
+                      <p className="text-xs text-gray-400 mt-1">{subcat.holdings.length} items • {subcat.allocation.toFixed(1)}%</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-base">₹{(subcat.current / 1000).toFixed(1)}K</p>
+                      <p className={`text-xs font-medium ${subcat.gain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {subcat.gain >= 0 ? '+' : ''}{gainPct}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 border-t border-gray-800 pt-3">
+                    {subcat.holdings.map(holding => {
+                      const hGain = holding.current - holding.invested;
+                      const hGainPct = holding.invested > 0 ? ((hGain / holding.invested) * 100).toFixed(1) : 0;
+
+                      return (
+                        <div key={holding.id} className="flex justify-between items-start text-sm group hover:bg-gray-800/30 p-2 rounded-lg transition-all">
+                          <div className="flex-1">
+                            <p className="text-gray-200 font-medium">{holding.name}</p>
+                            <div className="flex items-center gap-3 mt-1">
+                              <p className="text-xs text-gray-500">Inv: ₹{(holding.invested / 1000).toFixed(1)}K</p>
+                              <p className="text-xs text-gray-500">{new Date(holding.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</p>
+                            </div>
+                            {holding.notes && (
+                              <div className="flex items-start gap-1.5 mt-1.5">
+                                <FileText size={12} className="text-gray-600 mt-0.5" />
+                                <p className="text-xs text-gray-500 italic">{holding.notes}</p>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 ml-3">
+                            <div className="text-right">
+                              <p className="font-semibold text-base">₹{(holding.current / 1000).toFixed(1)}K</p>
+                              <p className={`text-xs ${hGain >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                {hGain >= 0 ? '+' : ''}{hGainPct}%
+                              </p>
+                            </div>
+                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button onClick={() => startEdit(holding)} className="p-1.5 hover:bg-gray-700 rounded-lg transition-colors">
+                                <Edit2 size={14} className="text-blue-400" />
+                              </button>
+                              <button onClick={() => deleteHolding(holding.id)} className="p-1.5 hover:bg-gray-700 rounded-lg transition-colors">
+                                <Trash2 size={14} className="text-red-400" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
